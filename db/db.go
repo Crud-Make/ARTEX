@@ -360,6 +360,9 @@ ON CONFLICT (name) DO NOTHING`,
 	if err := d.seedDefaultInterceptRulesV3(); err != nil {
 		return fmt.Errorf("seed intercept rules v3: %w", err)
 	}
+	if err := d.seedDefaultInterceptRulesV4(); err != nil {
+		return fmt.Errorf("seed intercept rules v4: %w", err)
+	}
 	if err := d.seedDefaultAssetInterceptRules(); err != nil {
 		return fmt.Errorf("seed asset intercept rules: %w", err)
 	}
@@ -704,4 +707,29 @@ WHERE NOT EXISTS (SELECT 1 FROM intercept_rules WHERE name = $1)`,
 		return fmt.Errorf("rule %q: %w", name, err)
 	}
 	return d.SetSetting("intercept_default_rules_v3", "done")
+}
+
+// seedDefaultInterceptRulesV4 requires manual approval before any wifi monitor-mode
+// or packet-injection tool runs (airmon-ng, airodump-ng, aireplay-ng, aircrack-ng,
+// wash, reaver, hcxdumptool). These ship in the image for the operator's own
+// authorized wifi testing; "ask" (not "deny") so an approved run still proceeds,
+// but the operator always sees it first, same spirit as the wifi-recon skill's
+// own authorization gate.
+func (d *DB) seedDefaultInterceptRulesV4() error {
+	if v, _, _ := d.GetSetting("intercept_default_rules_v4"); v == "done" {
+		return nil
+	}
+	const name = "[built-in] Wifi monitor mode / packet injection requires approval"
+	const pattern = `\b(airmon-ng|airodump-ng|aireplay-ng|airbase-ng|aircrack-ng|wash|reaver|hcxdumptool|hcxpcapngtool)\b`
+	if _, err := d.Exec(`
+INSERT INTO intercept_rules(name, enabled, priority, match_target, match_type, pattern, action, message, timeout_enabled, timeout_seconds, timeout_action)
+SELECT $1, true, 70, 'tool_input', 'regex', $2, 'ask', $3, false, 60, 'deny'
+WHERE NOT EXISTS (SELECT 1 FROM intercept_rules WHERE name = $1)`,
+		name,
+		pattern,
+		"Wifi monitor mode or packet injection tool call: confirm this targets only a network the operator has explicitly authorized in this task before approving",
+	); err != nil {
+		return fmt.Errorf("rule %q: %w", name, err)
+	}
+	return d.SetSetting("intercept_default_rules_v4", "done")
 }
