@@ -61,6 +61,8 @@ var shellSignals = []riskSignal{
 	reSignal("network scanner (nmap, nuclei, sqlmap, ffuf, hydra, masscan, dalfox)", 30,
 		`\b(nmap|nuclei|sqlmap|ffuf|hydra|masscan|dalfox)\b`),
 	{"writes files (redirection or tee)", 15, writesFile},
+	reSignal("wifi monitor mode / packet injection (airmon-ng, airodump-ng, aireplay-ng, aircrack-ng, wash, reaver, hcxdumptool)", 40,
+		`\b(airmon-ng|airodump-ng|aireplay-ng|airbase-ng|aircrack-ng|wash|reaver|hcxdumptool|hcxpcapngtool)\b`),
 }
 
 var teeRE = regexp.MustCompile(`(^|[|;&]\s*)tee\b`)
