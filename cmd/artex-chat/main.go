@@ -83,11 +83,25 @@ func (e *apiError) Error() string {
 type client struct {
 	addr  string
 	token string
-	hc    *http.Client
+	// hc is for short request/response calls (login, task CRUD, intercept
+	// decide/poll): a 30s deadline catches a hung connection without ever
+	// hitting a real turn.
+	hc *http.Client
+	// streamHC is for the long-lived SSE activity stream only. http.Client's
+	// Timeout covers the whole round trip including reading the body, so
+	// reusing hc here would kill the stream ~30s into any agent turn that
+	// takes longer than that (turns routinely run minutes). No Timeout here;
+	// cancellation is via the context passed to openStream (Ctrl+C, turn end).
+	streamHC *http.Client
 }
 
 func newClient(addr string) *client {
-	return &client{addr: strings.TrimRight(addr, "/"), hc: &http.Client{Timeout: 30 * time.Second}}
+	addr = strings.TrimRight(addr, "/")
+	return &client{
+		addr:     addr,
+		hc:       &http.Client{Timeout: 30 * time.Second},
+		streamHC: &http.Client{},
+	}
 }
 
 // doJSON performs a JSON request. body may be nil. out may be nil (response
@@ -149,7 +163,7 @@ func (c *client) openStream(ctx context.Context, taskID string, since int64) (*h
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := c.hc.Do(req)
+	resp, err := c.streamHC.Do(req)
 	if err != nil {
 		return nil, err
 	}
